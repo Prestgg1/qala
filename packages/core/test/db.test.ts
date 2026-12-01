@@ -185,6 +185,40 @@ describe("migration lock", () => {
     }
   });
 
+  test("lockWait: a second session gives up waiting for the migration lock, changing nothing", async () => {
+    await db.execute("delete from qala_migrations where name like 't_db_lock_%'");
+    const holder = new Database(URL, { max: 1 });
+    const waiter = new Database(URL, { max: 1 });
+    try {
+      await holder.session(async (s) => {
+        await s.execute(`select pg_advisory_lock(${MIGRATION_LOCK_KEY})`);
+        try {
+          const started = Date.now();
+          const files = [{ name: "t_db_lock_never", sql: "select 1;" }];
+          const error = await migrate(waiter, files, { lockWait: "200ms" }).catch((e: unknown) => e);
+          expect(error).toBeInstanceOf(Error);
+          expect(String(error)).toContain("Timed out after 200ms waiting for the migration lock");
+          expect(String(error)).toContain("--lock-wait");
+          const elapsed = Date.now() - started;
+          expect(elapsed).toBeGreaterThanOrEqual(150);
+          expect(elapsed).toBeLessThan(3000);
+          await expect(rollback(waiter, files, 1, { lockWait: "100ms" })).rejects.toThrow(/migration lock/);
+          expect(await db.query("select name from qala_migrations where name = 't_db_lock_never'")).toEqual([]);
+          // The wait does not leak into the session: lock_timeout is back to its default.
+          expect((await waiter.query("show lock_timeout"))[0]?.["lock_timeout"]).toBe("0");
+        } finally {
+          await s.execute(`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`);
+        }
+      });
+      // Once free, the same call goes through.
+      expect(await migrate(waiter, [{ name: "t_db_lock_never", sql: "select 1;" }], { lockWait: "200ms" })).toEqual(["t_db_lock_never"]);
+    } finally {
+      holder.close();
+      waiter.close();
+      await db.execute("delete from qala_migrations where name like 't_db_lock_%'");
+    }
+  });
+
   test("lockTimeout applies to each migration's transaction", async () => {
     await db.execute("delete from qala_migrations where name like 't_db_lock_%'");
     await db.execute("drop table if exists t_db_lock_held");

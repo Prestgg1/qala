@@ -252,6 +252,121 @@ exports[`qala openapi: the tasks API document 1`] = `
         ],
       },
     },
+    "/health": {
+      "get": {
+        "operationId": "health.health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "const": "ok",
+                    },
+                  },
+                  "required": [
+                    "status",
+                  ],
+                  "type": "object",
+                },
+              },
+            },
+            "description": "Alive",
+          },
+        },
+        "summary": "Liveness: the process is up and serving",
+        "tags": [
+          "health",
+        ],
+      },
+    },
+    "/ready": {
+      "get": {
+        "operationId": "health.ready",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "checks": {
+                      "description": "Present when the app has a \`Database\` provider.",
+                      "properties": {
+                        "database": {
+                          "enum": [
+                            "up",
+                            "down",
+                          ],
+                        },
+                      },
+                      "type": "object",
+                    },
+                    "status": {
+                      "const": "ready",
+                    },
+                  },
+                  "required": [
+                    "status",
+                  ],
+                  "type": "object",
+                },
+              },
+            },
+            "description": "Ready to take traffic",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "shutting_down",
+                        },
+                      },
+                      "required": [
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "properties": {
+                        "checks": {
+                          "description": "Present when the app has a \`Database\` provider.",
+                          "properties": {
+                            "database": {
+                              "enum": [
+                                "up",
+                                "down",
+                              ],
+                            },
+                          },
+                          "type": "object",
+                        },
+                        "status": {
+                          "const": "unavailable",
+                        },
+                      },
+                      "required": [
+                        "status",
+                      ],
+                      "type": "object",
+                    },
+                  ],
+                },
+              },
+            },
+            "description": "Not ready: shutting down, or the database is unavailable",
+          },
+        },
+        "summary": "Readiness: 503 once shutdown started or when the database does not answer within \`readyTimeout\`",
+        "tags": [
+          "health",
+        ],
+      },
+    },
     "/tasks": {
       "get": {
         "operationId": "tasks.index",
@@ -796,6 +911,9 @@ exports[`qala openapi: the tasks API document 1`] = `
     },
     {
       "name": "tasks",
+    },
+    {
+      "name": "health",
     },
   ],
 }

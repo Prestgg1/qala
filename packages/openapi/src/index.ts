@@ -254,6 +254,46 @@ function requestBody(route: Route): JsonObject | null {
   return { required: true, content: { "multipart/form-data": { schema: form }, "application/json": { schema } } };
 }
 
+/** The tag of the framework's built-in `/health` and `/ready` probes. */
+export const HEALTH_TAG = "health";
+
+function statusSchema(status: string, checks: boolean): JsonObject {
+  const s: JsonObject = { type: "object", required: ["status"], properties: { status: { const: status } } };
+  if (checks) {
+    (s["properties"] as JsonObject)["checks"] = {
+      type: "object",
+      description: "Present when the app has a `Database` provider.",
+      properties: { database: { enum: ["up", "down"] } },
+    };
+  }
+  return s;
+}
+
+/** The operations of the built-in probes (see docs/guide/observability.md). */
+function probeOperations(): [string, JsonObject][] {
+  const health: JsonObject = {
+    operationId: "health.health",
+    tags: [HEALTH_TAG],
+    summary: "Liveness: the process is up and serving",
+    responses: { "200": jsonResponse("Alive", statusSchema("ok", false)) },
+  };
+  const ready: JsonObject = {
+    operationId: "health.ready",
+    tags: [HEALTH_TAG],
+    summary: "Readiness: 503 once shutdown started or when the database does not answer within `readyTimeout`",
+    responses: {
+      "200": jsonResponse("Ready to take traffic", statusSchema("ready", true)),
+      "503": jsonResponse("Not ready: shutting down, or the database is unavailable", {
+        oneOf: [statusSchema("shutting_down", false), statusSchema("unavailable", true)],
+      }),
+    },
+  };
+  return [
+    ["/health", health],
+    ["/ready", ready],
+  ];
+}
+
 /**
  * Builds the OpenAPI 3.1 document of `app`. `controllers` are the entries the app was created with
  * (`appOptions.controllers`): they carry the `resource()` models used for response schemas.
@@ -314,6 +354,15 @@ export function buildOpenApi(app: App, controllers: ControllerEntry[], options: 
     const item = (paths[key] as JsonObject | undefined) ?? {};
     item[route.method.toLowerCase()] = op;
     paths[key] = item;
+  }
+
+  // The built-in probes (`health: false` turns them off; an app route on the same path replaces them).
+  if (app.health) {
+    for (const [path, op] of probeOperations()) {
+      if (app.routes.some((r) => r.method === "GET" && r.path === path) || paths[path] !== undefined) continue;
+      paths[path] = { get: op };
+      tags.add(HEALTH_TAG);
+    }
   }
 
   const info: JsonObject = { title: options.title ?? "Qala API", version: options.version ?? "0.0.0" };

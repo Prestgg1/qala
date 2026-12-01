@@ -75,6 +75,7 @@ CLI does. These run on Bun only — keep them out of code the native binary comp
 | Authentication | `auth: true`, `(auth)` folders and `resource(…, { auth: true })` → `security: [{ bearerAuth: [] }]` and a 401; `auth: "optional"` → bearer or anonymous |
 | Success status | conventional `store` → **201**, conventional `destroy` → **204**, everything else **200** |
 | Error statuses | **422** (`ValidationError` schema) when the action has input schemas; **401** with `auth`; **403** for a resource with a `policy`; **404** for routes with path parameters (a `null` result, or a resource row that does not exist); `default` → the error envelope |
+| Health probes | the built-in [`GET /health` and `GET /ready`](./observability.md#health-and-readiness), tagged `health` (`health.health`, `health.ready`): `200 {"status":"ok"}`; `200 {"status":"ready"}` and `503` `{"status":"shutting_down"}` or `{"status":"unavailable","checks":{"database":"down"}}`. Left out with `health: false`; an app route on the same path is documented instead |
 | Response bodies of `resource()` | the model as a component (`Label`): every field, `required` unless `t.optional`, nullable columns as `[type, "null"]`, primary key `readOnly`; `index` returns `{ data: Label[], meta: { page, pageSize, total, pages } }` |
 
 Every error response uses the [standard envelope](./errors.md):

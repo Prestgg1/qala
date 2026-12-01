@@ -6,7 +6,7 @@
  * Servers run on cores 0-2, the load generator (oha) on core 3. Needs `oha` and `taskset`.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "@qala/core";
 import { env } from "../.qala/env.gen";
@@ -27,9 +27,38 @@ function run(cmd: string, args: string[]): string {
   return r.stdout;
 }
 
+/** VmRSS of a live process in kB, or -1 if it is gone or a zombie (an exited, unreaped process has no VmRSS). */
+function rssKb(pid: number): number {
+  try {
+    const m = /^VmRSS:\s+(\d+) kB/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"));
+    return m === null ? -1 : Number(m[1]);
+  } catch {
+    return -1;
+  }
+}
+
+/**
+ * RSS of the server and its workers. Fails instead of reporting 0 MB when the server is not running: `ps` lists an
+ * exited (zombie) server with RSS 0, which is what a native binary that died on EADDRINUSE looked like while another
+ * process answered on its port.
+ */
 function rssMb(pid: number): number {
-  const out = run("ps", ["-o", "rss=", "--ppid", String(pid), "-p", String(pid)]);
-  return Math.round(out.split("\n").reduce((s, l) => s + (Number(l.trim()) || 0), 0) / 1024);
+  const own = rssKb(pid);
+  if (own < 0) throw new Error(`server process ${pid} is not running: it exited early (port already in use? see its output)`);
+  const children = spawnSync("ps", ["-o", "pid=", "--ppid", String(pid)], { encoding: "utf8" }).stdout ?? "";
+  let total = own;
+  for (const line of children.split("\n")) if (line.trim() !== "") total += Math.max(0, rssKb(Number(line.trim())));
+  return Math.round(total / 1024);
+}
+
+/** Whether something already answers on `port` (the bench would then measure that instead of the server it started). */
+async function portTaken(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${port}/health`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function waitFor(url: string): Promise<number> {
@@ -69,6 +98,7 @@ const rows: Row[] = [];
 const servers: { name: string; startup: number; idle: number; peak: number }[] = [];
 
 async function measure(name: string, cmd: string[], port: number): Promise<void> {
+  if (await portTaken(port)) throw new Error(`port ${port} is already in use: stop whatever listens there before benchmarking ${name}`);
   const proc: ChildProcess = spawn("taskset", ["-c", "0-2", ...cmd], { cwd: ROOT, env: { ...process.env, PORT: String(port), API_TOKEN: TOKEN, LOG_REQUESTS: "false" }, stdio: "ignore" });
   const base = `http://127.0.0.1:${port}`;
   const startup = await waitFor(`${base}/health`);

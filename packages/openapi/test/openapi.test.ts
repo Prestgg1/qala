@@ -51,7 +51,7 @@ describe("buildOpenApi", () => {
 
   test("paths: :params become {params}; the generated /openapi.json route is left out", () => {
     expect(openApiPath("/a/:b/c/:d_e")).toBe("/a/{b}/c/{d_e}");
-    expect(Object.keys(paths).sort()).toEqual(["/boards", "/boards/{boardId}/labels", "/boards/{boardId}/labels/{id}", "/boards/{id}", "/orders", "/orders/purge", "/orders/{orderId}/files", "/orders/{orderId}/receipt"]);
+    expect(Object.keys(paths).sort()).toEqual(["/boards", "/boards/{boardId}/labels", "/boards/{boardId}/labels/{id}", "/boards/{id}", "/health", "/orders", "/orders/purge", "/orders/{orderId}/files", "/orders/{orderId}/receipt", "/ready"]);
     // Conventional update is documented once, as PATCH (PUT is an alias).
     expect(Object.keys(paths["/boards/{boardId}/labels/{id}"]!).sort()).toEqual(["delete", "get", "patch"]);
     // Every path parameter is declared, typed from its schema or as a string.
@@ -133,6 +133,29 @@ describe("buildOpenApi", () => {
     const details = ((schemas["ValidationError"]!["properties"] as Record<string, JsonObject>)["error"]!["properties"] as Record<string, JsonObject>)["details"];
     expect(details).toEqual({ type: "array", items: { type: "object", required: ["path", "message"], properties: { path: { type: "string" }, message: { type: "string" } } } });
     expect((doc["components"] as JsonObject)["securitySchemes"]).toEqual({ bearerAuth: { type: "http", scheme: "bearer" } });
+  });
+
+  test("built-in /health and /ready probes, unless turned off or replaced by an app route", () => {
+    expect(op("/health", "get").responses["200"]).toEqual({
+      description: "Alive",
+      content: { "application/json": { schema: { type: "object", required: ["status"], properties: { status: { const: "ok" } } } } },
+    });
+    const ready = op("/ready", "get");
+    expect(Object.keys(ready.responses).sort()).toEqual(["200", "503"]);
+    expect(JSON.stringify(ready.responses["503"])).toContain('"const":"shutting_down"');
+    expect(JSON.stringify(ready.responses["503"])).toContain('"const":"unavailable"');
+    expect(ready.security).toBeUndefined();
+    expect((doc["tags"] as JsonObject[]).map((tag) => tag["name"])).toContain("health");
+
+    const off = buildOpenApi(createApp({ controllers, health: false, providers: [provide(Database, () => new Database("postgres://nobody@127.0.0.1:1/none"))] }), controllers);
+    expect(Object.keys(off["paths"] as JsonObject)).not.toContain("/health");
+    expect((off["tags"] as JsonObject[]).map((tag) => tag["name"])).not.toContain("health");
+
+    const own: ControllerEntry[] = [{ name: "status", prefix: "/health", controller: controller({}, () => ({ index: action({}, () => "up") })) }];
+    const replaced = buildOpenApi(createApp({ controllers: own }), own);
+    const item = (replaced["paths"] as Record<string, Record<string, Op>>)["/health"]!;
+    expect(item["get"]!.operationId).toBe("status.index");
+    expect(Object.keys(replaced["paths"] as JsonObject)).toContain("/ready");
   });
 
   test("structurally valid: unique operationIds, every $ref resolves, responses everywhere", () => {

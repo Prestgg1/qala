@@ -25,9 +25,10 @@ ${color.bold("Develop")}
                               generate, then write the app's OpenAPI 3.1 document
   routes [--json]             list every route (METHOD PATH controller.action)
   check [--fix] [--json]      enforce the Clean Architecture dependency rule; --fix rewrites scriptc pitfalls first
-  migrate [--lock-timeout 5s] [--statement-timeout 5min]
+  migrate [--lock-timeout 5s] [--statement-timeout 5min] [--lock-wait 5min]
                               apply pending database/migrations/*.sql (under an advisory lock)
-  migrate:rollback [--steps N]  undo the last N (default 1) migrations with their -- migrate:down sections
+  migrate:rollback [--steps N] [--lock-wait 5min]
+                              undo the last N (default 1) migrations with their -- migrate:down sections
   migrate:status              list migrations: applied or pending
   migrate:make <name> [--print]  write the SQL that makes the database match the models
   db:pull [--schema public] [--tables a,b] [--out app/domain/schema] [--url postgres://...] [--force]
@@ -77,7 +78,7 @@ function parseArgs(argv: string[]): Args {
   return { positional, flags };
 }
 
-const VALUE_FLAGS = new Set(["out", "optimization", "core", "schema", "tables", "url", "steps", "lock-timeout", "statement-timeout"]);
+const VALUE_FLAGS = new Set(["out", "optimization", "core", "schema", "tables", "url", "steps", "lock-timeout", "statement-timeout", "lock-wait"]);
 
 function flag(args: Args, name: string): string | undefined {
   const v = args.flags.get(name);
@@ -186,9 +187,9 @@ export async function main(argv: string[]): Promise<number> {
     case "start":
       return start(findRoot(), flag(args, "out") ?? "dist/app");
     case "migrate":
-      return migrateCommand(findRoot(), { lockTimeout: flag(args, "lock-timeout"), statementTimeout: flag(args, "statement-timeout") });
+      return migrateCommand(findRoot(), { lockTimeout: flag(args, "lock-timeout"), statementTimeout: flag(args, "statement-timeout"), lockWait: flag(args, "lock-wait") });
     case "migrate:rollback":
-      return rollbackCommand(findRoot(), Number(flag(args, "steps") ?? "1"), { lockTimeout: flag(args, "lock-timeout"), statementTimeout: flag(args, "statement-timeout") });
+      return rollbackCommand(findRoot(), Number(flag(args, "steps") ?? "1"), { lockTimeout: flag(args, "lock-timeout"), statementTimeout: flag(args, "statement-timeout"), lockWait: flag(args, "lock-wait") });
     case "migrate:status":
       return statusCommand(findRoot());
     case "migrate:make":
