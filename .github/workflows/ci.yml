@@ -84,6 +84,16 @@ jobs:
           QALA_NATIVE: "1"
           QALA_TEST_DATABASE_URL: postgres://qala:qala@localhost:5432/qala_example
         run: bun test packages/session/test/native.test.ts
+      - name: "agent evals: graders pass the reference solutions and fail the starting projects (native and Bun)"
+        env:
+          QALA_EVAL_DATABASE_URL: postgres://qala:qala@localhost:5432/qala_example
+        run: bun evals/run.ts --reference --out evals/results/reference
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evals-reference
+          path: evals/results/reference
+          if-no-files-found: ignore
       - name: binary report
         working-directory: examples/tasks
         run: |

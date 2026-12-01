@@ -333,6 +333,8 @@ Qala is young (0.1). scriptc itself is experimental. The PostgreSQL client cover
 Full guide: https://prestgg1.github.io/qala/. For language models and coding agents:
 [llms.txt](https://prestgg1.github.io/qala/llms.txt) (index) and
 [llms-full.txt](https://prestgg1.github.io/qala/llms-full.txt) (everything in one file); see also [Using Qala with AI agents](https://prestgg1.github.io/qala/guide/ai).
+How well coding agents do with Qala is measured by an [eval suite](evals) of real tasks, graded against the native
+binary: see [Agent evals](https://prestgg1.github.io/qala/guide/evals).
 
 ## License
 

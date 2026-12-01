@@ -5,3 +5,4 @@ dist
 .env
 docs/.vitepress/cache
 docs/.vitepress/dist
+evals/results
