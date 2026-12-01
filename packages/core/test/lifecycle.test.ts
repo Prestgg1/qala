@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Container, controller, createApp, get, Lifecycle, provide, StreamSink, StreamWriter, WsSender, WsSocket } from "@qala/core";
 import { Context, RequestData } from "../src/http/context";
+import { freePort } from "./fixtures/free-port";
 
 const ROOT = join(import.meta.dir, "../../..");
 const FIXTURE = join(import.meta.dir, "fixtures/lifecycle-app.ts");
@@ -146,10 +147,9 @@ afterAll(() => {
   if (nativeDir !== "") rmSync(nativeDir, { recursive: true, force: true });
 });
 
-let nextPort = 41000 + Math.floor(Math.random() * 2000);
 
 async function start(target: string, env: Record<string, string> = {}): Promise<Running> {
-  const port = nextPort++;
+  const port = await freePort();
   const childEnv = { ...process.env, PORT: String(port), ...env };
   const proc = target === "native" ? spawn(nativeBinary, [], { env: childEnv }) : spawn("bun", [FIXTURE], { env: childEnv, cwd: ROOT });
   let out = "";

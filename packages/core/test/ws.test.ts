@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { freePort } from "./fixtures/free-port";
 import { acceptKey, Context, controller, createApp, type Middleware, RequestData, serve, UnauthorizedError, ws, WsConnection, WsHandlers, WsTransport } from "@qala/core";
 
 /** A client frame (masked, as RFC 6455 requires). */
@@ -143,8 +144,9 @@ const RoomController = controller(
 );
 
 describe("WebSocket server", () => {
-  const port = 39563;
+  let port = 0;
   test("start", async () => {
+    port = await freePort();
     await serve(createApp({ controllers: [{ name: "rooms", prefix: "/rooms", controller: RoomController }] }), { port, host: "127.0.0.1", handleSignals: false });
   });
 

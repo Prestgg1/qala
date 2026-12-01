@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { freePort } from "./fixtures/free-port";
 import { action, controller, createApp, parseCookies, parseMultipart, post, get, RequestData, serializeCookie, serve, t, type Reply } from "@qala/core";
 
 const PNG = new Uint8Array(300);
@@ -173,7 +174,7 @@ describe("cookies", () => {
   });
 
   test("over a real server: two Set-Cookie headers and a binary upload", async () => {
-    const port = 39000 + Math.floor(Math.random() * 500);
+    const port = await freePort();
     await serve(makeApp(), { port, host: "127.0.0.1", handleSignals: false });
     const res = await fetch(`http://127.0.0.1:${port}/up/cookies`, { headers: { cookie: "sid=zz" } });
     expect(res.headers.getSetCookie().length).toBe(3);
