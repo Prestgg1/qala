@@ -20,6 +20,17 @@ const TOKEN = "e2e-token";
 const ON_BUN = process.env["E2E_TARGET"] === "bun";
 
 let server: ChildProcess;
+/** Everything the server printed (stdout and stderr), checked to be JSON lines by the shutdown test. */
+let output = "";
+
+function capture(child: ChildProcess): void {
+  for (const stream of [child.stdout, child.stderr]) {
+    stream?.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+      process.stderr.write(chunk);
+    });
+  }
+}
 
 function qala(...args: string[]): string {
   const run = spawnSync("bun", [CLI, ...args], { cwd: ROOT, encoding: "utf8" });
@@ -42,14 +53,15 @@ beforeAll(async () => {
   const db = new Database(env.DATABASE_URL);
   await db.execute("truncate tasks cascade");
   db.close();
-  const childEnv = { ...process.env, PORT: String(PORT), API_TOKEN: TOKEN, LOG_REQUESTS: "false" };
+  const childEnv = { ...process.env, PORT: String(PORT), API_TOKEN: TOKEN, LOG_REQUESTS: "false", LOG_FORMAT: "json" };
   if (ON_BUN) {
     qala("generate");
-    server = spawn("bun", [".qala/main.ts"], { cwd: ROOT, env: childEnv, stdio: "inherit" });
+    server = spawn("bun", [".qala/main.ts"], { cwd: ROOT, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
   } else {
     expect(qala("build")).toContain("dist/app");
-    server = spawn(join(ROOT, "dist/app"), [], { cwd: ROOT, env: childEnv, stdio: "inherit" });
+    server = spawn(join(ROOT, "dist/app"), [], { cwd: ROOT, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
   }
+  capture(server);
   await waitFor(`${BASE}/health`);
 }, 120_000);
 
@@ -181,5 +193,11 @@ describe(`tasks API (${ON_BUN ? "bun" : "native binary"})`, () => {
     server.kill("SIGTERM");
     expect(await exited).toBe(0);
     await expect(fetch(`${BASE}/health`)).rejects.toThrow();
+    // LOG_FORMAT=json reaches the framework's own lines too (the kernel's logger is passed to createApp).
+    const lines = output.split("\n").filter((line) => line.trim() !== "");
+    const messages = lines.map((line) => (JSON.parse(line) as { message: string }).message);
+    expect(messages.some((m) => m.startsWith("Qala listening"))).toBe(true);
+    expect(messages).toContain("Shutting down");
+    expect(messages).toContain("Shutdown complete");
   });
 });

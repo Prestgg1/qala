@@ -1,5 +1,5 @@
 import type { Database, Session, Transaction } from "./database";
-import type { DbValue } from "./pg";
+import { DatabaseError, type DbValue } from "./pg";
 
 export type MigrationFile = { name: string; sql: string };
 
@@ -9,7 +9,15 @@ export type MigrateOptions = {
   lockTimeout?: string;
   /** `statement_timeout` for each migration's transaction (e.g. "5min"). */
   statementTimeout?: string;
+  /**
+   * How long to wait for the migration lock while another run holds it (a Postgres duration, e.g. "30s",
+   * "5min"; default `DEFAULT_LOCK_WAIT`). "0" waits forever. Past it, the run fails without changing anything.
+   */
+  lockWait?: string;
 };
+
+/** Default of `MigrateOptions.lockWait`: long enough for another deploy's migrations, not forever. */
+export const DEFAULT_LOCK_WAIT = "5min";
 
 /** A migration file split at its `-- migrate:down` marker. */
 export type ParsedMigration = {
@@ -65,10 +73,31 @@ export function parseMigration(sql: string): ParsedMigration {
   return { up: up.join("\n"), down: downSql, hasDown: marked && splitStatements(downSql).length > 0 };
 }
 
-/** Runs `fn` on one pinned connection holding the migration advisory lock; unlocks in `finally`. */
-async function locked<T>(db: Database, fn: (s: Session) => Promise<T>): Promise<T> {
-  return db.session(async (s: Session): Promise<T> => {
+/**
+ * Takes the migration advisory lock, waiting at most `wait`. Advisory locks honour `lock_timeout` (it is set
+ * for this one statement and reset after, so it does not leak into the migrations' transactions).
+ */
+async function acquire(s: Session, wait: string): Promise<void> {
+  await s.execute("select set_config('lock_timeout', $1, false)", [wait]);
+  try {
     await s.execute(`select pg_advisory_lock(${MIGRATION_LOCK_KEY})`);
+  } catch (error) {
+    // 55P03 lock_not_available: lock_timeout expired.
+    if (error instanceof DatabaseError && error.code === "55P03") {
+      throw new Error(
+        `Timed out after ${wait} waiting for the migration lock (advisory lock ${MIGRATION_LOCK_KEY}): another "qala migrate" or "qala migrate:rollback" is running, or a stuck session holds it. Nothing was changed. Retry when it finishes, wait longer with --lock-wait 10min (lockWait option, "0" waits forever), or find the holder with: select pid, state, query from pg_stat_activity where pid in (select pid from pg_locks where locktype = 'advisory' and objid = ${MIGRATION_LOCK_KEY % 4294967296} and granted)`,
+      );
+    }
+    throw error;
+  } finally {
+    await s.execute("reset lock_timeout");
+  }
+}
+
+/** Runs `fn` on one pinned connection holding the migration advisory lock; unlocks in `finally`. */
+async function locked<T>(db: Database, wait: string, fn: (s: Session) => Promise<T>): Promise<T> {
+  return db.session(async (s: Session): Promise<T> => {
+    await acquire(s, wait);
     try {
       await s.execute(CREATE_TABLE);
       return await fn(s);
@@ -98,10 +127,10 @@ function byName(a: MigrationFile, b: MigrationFile): number {
  * `qala_migrations`. Returns the names applied now (empty if the database is up to date).
  *
  * Holds a PostgreSQL advisory lock (`MIGRATION_LOCK_KEY`) on one connection for the whole run: a second
- * `migrate` started meanwhile waits, then finds nothing left to apply.
+ * `migrate` started meanwhile waits (at most `options.lockWait`), then finds nothing left to apply.
  */
 export async function migrate(db: Database, files: MigrationFile[], options: MigrateOptions = {}): Promise<string[]> {
-  return locked(db, async (s: Session): Promise<string[]> => {
+  return locked(db, options.lockWait ?? DEFAULT_LOCK_WAIT, async (s: Session): Promise<string[]> => {
     const done = new Set<string>();
     for (const row of await s.query("select name from qala_migrations")) {
       const name = row["name"];
@@ -133,7 +162,7 @@ export async function migrate(db: Database, files: MigrationFile[], options: Mig
  * Returns the names reverted.
  */
 export async function rollback(db: Database, files: MigrationFile[], steps: number = 1, options: MigrateOptions = {}): Promise<string[]> {
-  return locked(db, async (s: Session): Promise<string[]> => {
+  return locked(db, options.lockWait ?? DEFAULT_LOCK_WAIT, async (s: Session): Promise<string[]> => {
     const byFile = new Map<string, MigrationFile>();
     for (const f of files) byFile.set(f.name, f);
     const rows = await s.query("select name from qala_migrations order by applied_at desc, name desc limit $1", [Math.max(0, Math.floor(steps))]);

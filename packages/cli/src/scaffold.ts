@@ -55,9 +55,12 @@ export function scaffold(dir: string, options: NewOptions = {}): string[] {
     "app/kernel.ts": `import { cors, Logger, requestLogger, securityHeaders, type ErrorHandler, type Middleware } from "@qala/core";
 import { env } from "../.qala/env.gen";
 
-/** Global HTTP pipeline: middleware for every request and the app-wide error handler. */
-export const kernel: { middleware?: Middleware[]; onError?: ErrorHandler; exposeErrors?: boolean } = {
-  middleware: [requestLogger(new Logger(env.LOG_LEVEL)), cors(), securityHeaders()],
+const logger = new Logger(env.LOG_LEVEL);
+
+/** Global HTTP pipeline: middleware for every request and the app-wide error handler. \`logger\` also writes the framework's own lines. */
+export const kernel: { logger?: Logger; middleware?: Middleware[]; onError?: ErrorHandler; exposeErrors?: boolean } = {
+  logger,
+  middleware: [requestLogger(logger), cors(), securityHeaders()],
   exposeErrors: env.LOG_LEVEL === "debug",
 };
 `,

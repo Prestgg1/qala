@@ -400,7 +400,7 @@ describe("onStart hook", () => {
     expect(renderMain(root)).not.toContain("onShutdown");
   });
 
-  test("main.ts passes the kernel's health / readyTimeout / requestId options", async () => {
+  test("main.ts passes the kernel's health / readyTimeout / requestId / logger options", async () => {
     const { renderMain } = await import("../src/codegen");
     const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -412,6 +412,9 @@ describe("onStart hook", () => {
     expect(main).toContain("  health: kernel.health,");
     expect(main).toContain("  readyTimeout: kernel.readyTimeout,");
     expect(main).not.toContain("requestId");
+    expect(main).not.toContain("logger");
+    writeFileSync(join(root, "app/kernel.ts"), "const logger = new Logger();\nexport const kernel = { logger, middleware: [] };\n");
+    expect(renderMain(root)).toContain("  logger: kernel.logger,");
     writeFileSync(join(root, "app/kernel.ts"), "export const kernel = {};\n");
     expect(renderMain(root)).not.toContain("health");
   });

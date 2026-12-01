@@ -94,7 +94,8 @@ export class App {
   readonly lifecycle = new Lifecycle();
   private readonly shutdownHooks: ShutdownHook[] = [];
   private shutdownPromise: Promise<boolean> | null = null;
-  private readonly health: boolean;
+  /** Whether the built-in `/health` and `/ready` probes are on (`health` option); read by `@qala/openapi`. */
+  readonly health: boolean;
   private readonly readyTimeout: number;
   private readonly requestIds: boolean;
 

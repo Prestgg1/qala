@@ -36,9 +36,14 @@ import { Logger, requestLogger } from "@qala/core";
 const logger = new Logger(env.LOG_LEVEL, env.LOG_FORMAT); // "json" in production
 
 export const kernel = {
+  logger, // the framework's own lines use it too
   middleware: [requestLogger(logger)],
 };
 ```
+
+`logger` in the kernel (or `createApp({ logger })`) is the app's logger: the framework writes its own lines with it
+("Qala listening", "Shutting down", "Shutdown complete", unhandled errors), so with `LOG_FORMAT=json` every line on
+stdout and stderr is JSON. Without it those lines use a default `pretty` logger at level `info`.
 
 ```json
 {"time":"2026-11-25T10:32:31.416Z","level":"info","message":"GET /tasks","request_id":"abc-1","method":"GET","path":"/tasks","status":200,"duration_ms":8}

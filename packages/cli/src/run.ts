@@ -109,7 +109,7 @@ export function start(root: string, out: string): Promise<number> {
 
 type Db = { close(): void };
 type MigrationFile = { name: string; sql: string };
-export type MigrateCliOptions = { lockTimeout?: string; statementTimeout?: string };
+export type MigrateCliOptions = { lockTimeout?: string; statementTimeout?: string; lockWait?: string };
 type MigrationState = { name: string; applied: boolean; appliedAt: string; missing: boolean; hasDown: boolean };
 type CoreDb = {
   Database: new (url: string) => Db;

@@ -41,6 +41,10 @@ Rollback is for fixing a bad deploy, not a routine step: a down that drops a tab
 take turns: the second waits, then finds nothing left to apply. The lock is released when the run ends, also on
 failure, and by the server if the process dies.
 
+The wait is bounded: `--lock-wait` (default `5min`, `DEFAULT_LOCK_WAIT`; a Postgres duration such as `30s`, `0` waits
+forever). Past it the run fails without changing anything, with an error naming the lock and a query that finds the
+session holding it, instead of hanging a deploy behind a stuck session.
+
 Two options are set (`set local`) in each migration's transaction:
 
 | flag | effect |
@@ -48,7 +52,7 @@ Two options are set (`set local`) in each migration's transaction:
 | `--lock-timeout 5s` | fail a migration that waits longer for a table lock, instead of blocking every query queued behind its `alter table` |
 | `--statement-timeout 10min` | fail a statement that runs longer |
 
-From code: `migrate(db, files, { lockTimeout: "5s", statementTimeout: "10min" })`, `rollback(db, files, steps, options)`
+From code: `migrate(db, files, { lockTimeout: "5s", statementTimeout: "10min", lockWait: "1min" })`, `rollback(db, files, steps, options)`
 and `migrationStatus(db, files)`, with `files` as `{ name, sql }[]`.
 
 ## What it generates
