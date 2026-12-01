@@ -75,8 +75,8 @@
     "packages/session": {
       "name": "@qala/session",
       "version": "0.1.0",
-      "peerDependencies": {
-        "@qala/core": "workspace:*",
+      "dependencies": {
+        "@qala/core": "workspace:^",
       },
     },
   },

@@ -13,8 +13,8 @@
     "migrations",
     "LICENSE"
   ],
-  "peerDependencies": {
-    "@qala/core": "workspace:*"
+  "dependencies": {
+    "@qala/core": "workspace:^"
   },
   "keywords": [
     "qala",
