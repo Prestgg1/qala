@@ -1,0 +1,68 @@
+name: Agent evals
+# Real agent runs cost money and depend on the model: manual only, never on pull requests.
+# CI (ci.yml, native job) runs `bun evals/run.ts --reference`, which needs no agent.
+on:
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "claude, codex, or a command template ({prompt}, {prompt_file}, {dir}, {task})"
+        default: claude
+      tasks:
+        description: "comma-separated task ids (empty: all)"
+        default: ""
+      repeat:
+        description: "runs per task"
+        default: "3"
+      timeout:
+        description: "seconds per agent run"
+        default: "1200"
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: qala
+          POSTGRES_PASSWORD: qala
+          POSTGRES_DB: qala_eval
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qala" --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update && sudo apt-get install -y clang libsodium-dev
+      - run: bun install
+      - name: install the agent CLI
+        run: |
+          case "${{ inputs.agent }}" in
+            claude) npm install -g @anthropic-ai/claude-code ;;
+            codex) npm install -g @openai/codex ;;
+          esac
+      - name: run
+        env:
+          QALA_EVAL_DATABASE_URL: postgres://qala:qala@localhost:5432/qala_eval
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AGENT: ${{ inputs.agent }}
+          TASKS: ${{ inputs.tasks }}
+          REPEAT: ${{ inputs.repeat }}
+          TIMEOUT: ${{ inputs.timeout }}
+        run: |
+          # An empty secret is an unset key: let the runner report it instead of the agent failing every task.
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          [ -n "$OPENAI_API_KEY" ] || unset OPENAI_API_KEY
+          bun evals/run.ts --agent "$AGENT" ${TASKS:+--tasks "$TASKS"} --repeat "$REPEAT" --timeout "$TIMEOUT" --out evals/results/agent
+          cat evals/results/agent/report.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evals-agent
+          path: evals/results/agent
+          if-no-files-found: ignore
