@@ -77,7 +77,7 @@ async function measure(name: string, cmd: string[], port: number): Promise<void>
   const idle = rssMb(pid);
   let peak = idle;
   for (const s of scenarios) {
-    run("taskset", ["-c", "3", "oha", "-z", "3s", "-c", String(CONCURRENCY), "--no-tui", "--output-format", "quiet", ...s.args(base)]);
+    run("taskset", ["-c", "3", "oha", "-z", "3s", "-c", String(CONCURRENCY), "--no-tui", "--output-format", "json", ...s.args(base)]);
     const out = JSON.parse(run("taskset", ["-c", "3", "oha", "-z", `${SECONDS}s`, "-c", String(CONCURRENCY), "--no-tui", "--output-format", "json", ...s.args(base)])) as {
       summary: { requestsPerSec: number };
       latencyPercentiles: Record<string, number>;
