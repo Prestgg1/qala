@@ -81,39 +81,20 @@ describe("qala check --fix", () => {
     expect(fixApp(root).fixes).toEqual([]);
   });
 
-  test("empty array literals in typed object slots", () => {
-    const root = app({
-      "app/domain/x.ts": "export type Page = { items: { id: string }[]; tags?: string[]; n: number };\nexport function page(): Page {\n  return { items: [], tags: [], n: 1 };\n}\nconst loose = { a: [] };\nexport { loose };\n",
-    });
-    fixApp(root);
-    const out = read(root, "app/domain/x.ts");
-    expect(out).toContain("{ items: [] as { id: string; }[], tags: [] as string[], n: 1 }");
-    expect(out).toContain("const loose = { a: [] };");
-  });
-
-  test("default exports and imports become named (project files and packages)", () => {
-    const root = app({
-      "app/shared/util.ts": "export default function slug(s: string) { return s; }\n",
-      "app/shared/box.ts": "class Box {}\nexport default Box;\n",
-      "app/domain/use.ts": 'import slugify from "../shared/util";\nimport Box from "../shared/box";\nimport path from "node:path";\nexport const x = [slugify("a"), new Box(), path.join("a", "b"), path.sep];\n',
-    });
+  test("default imports of packages become named; project default exports and imports compile and stay", () => {
+    const util = "export default function slug(s: string) { return s; }\n";
+    const use = 'import slugify from "../shared/util";\nimport path from "node:path";\nexport const x = [slugify("a"), path.join("a", "b"), path.sep];\nexport const page: { items: string[] } = { items: [] };\n';
+    const root = app({ "app/shared/util.ts": util, "app/domain/use.ts": use, "app/shared/a.ts": "export default function () { return 1; }\n" });
     const report = fixApp(root);
-    expect(read(root, "app/shared/util.ts")).toBe("export function slug(s: string) { return s; }\n");
-    expect(read(root, "app/shared/box.ts")).toBe("class Box {}\nexport { Box };\n");
-    const use = read(root, "app/domain/use.ts");
-    expect(use).toContain('import { slug as slugify } from "../shared/util";');
-    expect(use).toContain('import { Box } from "../shared/box";');
-    expect(use).toContain('import { join, sep } from "node:path";');
-    expect(use).toContain("path.join".replace("path.", "") + '("a", "b"), sep]');
+    expect(report.fixes.map((f) => f.code)).toEqual(["QALA206"]);
     expect(report.unfixable).toEqual([]);
+    expect(read(root, "app/shared/util.ts")).toBe(util);
+    const out = read(root, "app/domain/use.ts");
+    expect(out).toContain('import slugify from "../shared/util";');
+    expect(out).toContain('import { join, sep } from "node:path";');
+    expect(out).toContain('join("a", "b"), sep]');
+    expect(out).toContain("= { items: [] };");
     expect(spawnSync(TSC, ["-p", join(root, "tsconfig.json")], { encoding: "utf8" }).stdout.trim()).toBe("");
-  });
-
-  test("anonymous default exports are reported, not rewritten", () => {
-    const root = app({ "app/shared/a.ts": "export default function () { return 1; }\n" });
-    const report = fixApp(root);
-    expect(report.fixes).toEqual([]);
-    expect(report.unfixable[0]!.message).toContain("anonymous default export");
   });
 
   test("export * from a package lists the names", () => {

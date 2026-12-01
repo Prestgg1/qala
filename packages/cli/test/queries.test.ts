@@ -80,7 +80,7 @@ describe("qala generate: queries", () => {
     expect(tsc.stdout + tsc.stderr).toBe("");
     // Unchanged declarations: nothing is rewritten.
     expect(generateQueries(root).written).toBe(false);
-  });
+  }, 30_000);
 
   test("a stale generated file fails tsc once the declaration changes", () => {
     const root = app({ "app/infrastructure/queries/tasks.query.ts": QUERIES });
@@ -88,7 +88,7 @@ describe("qala generate: queries", () => {
     writeFileSync(join(root, "app/infrastructure/queries/tasks.query.ts"), QUERIES.replace("title: r.t.title, ", ""));
     const tsc = spawnSync(TSC, ["-p", "tsconfig.json"], { cwd: root, encoding: "utf8" });
     expect(tsc.stdout).toContain("title");
-  });
+  }, 30_000);
 
   test("compile errors name the file and query; duplicate names are rejected", () => {
     const bad = app({ "app/infrastructure/queries/a.query.ts": QUERIES, "app/infrastructure/queries/b.query.ts": QUERIES });

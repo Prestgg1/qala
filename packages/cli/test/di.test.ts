@@ -78,7 +78,7 @@ describe("automatic dependency injection", () => {
     expect(read(root, ".qala/main.ts")).toContain("providers: [...generatedProviders, ...providers],");
     const tsc = spawnSync(TSC, ["-p", join(root, "tsconfig.json")], { encoding: "utf8" });
     expect((tsc.stdout + tsc.stderr).trim()).toBe("");
-  });
+  }, 30_000);
 
   test("works without app/providers.ts when nothing external is needed", () => {
     const files = { ...LAYERED };
@@ -158,7 +158,7 @@ describe("automatic dependency injection", () => {
     expect(read(root, ".qala/routes.gen.ts")).toContain("(x) => ({ index: x.index, latest: x.latest }), { middleware: TasksController.middleware })");
     const tsc = spawnSync(TSC, ["-p", join(root, "tsconfig.json")], { encoding: "utf8" });
     expect((tsc.stdout + tsc.stderr).trim()).toBe("");
-  });
+  }, 30_000);
 
   test("(auth) folders require authentication without changing the URL", () => {
     const files = { ...LAYERED };

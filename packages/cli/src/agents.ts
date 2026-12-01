@@ -44,12 +44,12 @@ qala doctor --json            # toolchain and database
 
 ## Native rules (break \`qala build\`, not Bun)
 
-- Named imports and exports only: no \`export default\`, no \`import x from\`, no \`export * from "pkg"\`.
+- Import packages by name (\`import { join } from "node:path"\`): \`import x from "pkg"\` and \`export * from "pkg"\` fail. \`export default\` and default imports of your own files compile (scriptc 0.4.16+).
 - Override abstract methods without \`async\`: return the promise.
-- Narrow before casting into a union (\`if (row === null) ...\`, then \`row as Row\`); union mismatches show up as scriptc SC2003.
-- Functions with default parameters belong in classes, not object literals of functions.
-- Type empty arrays (\`[] as Task[]\`); give abstract DI tokens a type argument (\`singleton<X>(X, ...)\`).
-- No dynamic \`import()\`, no packages without \`.d.ts\`, no \`any\`-shaped data: types are checked at run time natively.
+- Give abstract DI tokens a type argument (\`singleton<X>(X, ...)\`) and annotate union factories (\`(): X => ...\`).
+- Narrow before casting into a union (\`if (row === null) ...\`, then \`row as Row\`); union mismatches throw at run time or show up as scriptc SC2003.
+- Keep types honest and generic class instances on one type argument: types are checked at run time natively; no packages without \`.d.ts\`.
+- \`qala check\` warns about these (QALA2xx); \`qala check --fix\` rewrites most of them.
 - Details: ${DOCS}/guide/native
 
 ## Before you finish
