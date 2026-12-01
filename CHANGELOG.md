@@ -37,7 +37,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Docs: the example binary is ~5 MB (the ~3 MB figure predates WebSockets, streaming and CRDT); clang is listed as a requirement.
 - scriptc 0.4.13 → 0.4.14 (no framework changes needed; unit, native and Bun end-to-end suites pass).
 - Error messages name the file and the fix: a failed scriptc build lists the usual causes and `bunx scriptc coverage`; `No provider registered for X` says to run `qala generate`, extend X in `app/infrastructure` or bind it in `app/providers.ts`; missing environment variables, a missing `authenticate` hook and unknown `resource()` fields/actions say what to change. `qala check` text output ends each violation with its code and prints a fix hint per code.
-- scriptc 0.4.13 → 0.4.14 → 0.4.16 (no framework changes needed; unit, native and Bun end-to-end suites pass). 0.4.15 is skipped: its npm runtime packs were incompatible with the CLI.
+- scriptc 0.4.13 → 0.4.14 → 0.4.16 → 0.4.17 (no framework changes needed; unit, native and Bun end-to-end suites pass). 0.4.15 is skipped: its npm runtime packs were incompatible with the CLI.
 
 ### Fixed
 - A `resource()` in a `controllers/(auth)/` folder lost its name (404s said "Not found" instead of "Label not found"): `ControllerDef.withAuth()` now keeps it.
