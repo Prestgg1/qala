@@ -32,7 +32,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang libsodium-dev
       - name: install oha
         run: |
-          curl -fsSL -o oha https://github.com/hatoo/oha/releases/download/v1.4.6/oha-linux-amd64
+          curl -fsSL -o oha https://github.com/hatoo/oha/releases/download/v1.10.0/oha-linux-amd64
           chmod +x oha && sudo mv oha /usr/local/bin/oha
       - run: bun install
       - name: migrate and build

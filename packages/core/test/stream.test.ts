@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "node:net";
+import { freePort } from "./fixtures/free-port";
 import { controller, type ControllerEntry, createApp, get, type Middleware, serve, sse, stream, ws } from "@qala/core";
 
 let disconnects = 0;
@@ -50,9 +51,11 @@ async function readAll(res: Response): Promise<string> {
   return await res.text();
 }
 
-function suite(name: string, port: number, withSockets: boolean): void {
+function suite(name: string, withSockets: boolean): void {
   describe(`streaming (${name})`, () => {
+    let port = 0;
     test("start", async () => {
+      port = await freePort();
       const controllers: ControllerEntry[] = [{ name: "live", prefix: "/live", controller: LiveController }];
       if (withSockets) controllers.push({ name: "echo", prefix: "/sock", controller: EchoController });
       await serve(createApp({ controllers }), { port, host: "127.0.0.1", handleSignals: false });
@@ -87,5 +90,5 @@ function suite(name: string, port: number, withSockets: boolean): void {
   });
 }
 
-suite("http routes only", 39561, false);
-suite("with WebSocket routes", 39562, true);
+suite("http routes only", false);
+suite("with WebSocket routes", true);
