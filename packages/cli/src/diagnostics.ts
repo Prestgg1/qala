@@ -55,18 +55,8 @@ export const CODES: Record<string, { title: string; fix: string; docs: string }>
     fix: "Run qala check --fix, or annotate the factory's return type with the abstract type.",
     docs: `${DOCS}/guide/native`,
   },
-  QALA204: {
-    title: "untyped empty array literal (scriptc)",
-    fix: "Run qala check --fix, or write [] as T[].",
-    docs: `${DOCS}/guide/native`,
-  },
-  QALA205: {
-    title: "default export (scriptc)",
-    fix: "Run qala check --fix, or export the declaration by name. Anonymous defaults need a name first.",
-    docs: `${DOCS}/guide/native`,
-  },
   QALA206: {
-    title: "default import (scriptc)",
+    title: "default import of a package (scriptc)",
     fix: "Run qala check --fix, or use named imports: import { join } from \"node:path\".",
     docs: `${DOCS}/guide/native`,
   },
@@ -77,11 +67,12 @@ export const CODES: Record<string, { title: string; fix: string; docs: string }>
   },
 };
 
-export type Diagnostic = { code: string; severity: "error" | "warning"; file: string; line: number; column: number; message: string; fix: string; docs: string };
+/** `fixable`: `qala check --fix` can rewrite it (added in JSON version 1; fields only grow). */
+export type Diagnostic = { code: string; severity: "error" | "warning"; file: string; line: number; column: number; message: string; fix: string; docs: string; fixable: boolean };
 
-function diagnostic(code: string, severity: Diagnostic["severity"], d: { file: string; line: number; column: number; message: string }): Diagnostic {
+function diagnostic(code: string, severity: Diagnostic["severity"], d: { file: string; line: number; column: number; message: string }, fixable = false): Diagnostic {
   const info = CODES[code];
-  return { code, severity, file: d.file, line: d.line, column: d.column, message: d.message, fix: info?.fix ?? "", docs: info?.docs ?? `${DOCS}/guide/check` };
+  return { code, severity, file: d.file, line: d.line, column: d.column, message: d.message, fix: info?.fix ?? "", docs: info?.docs ?? `${DOCS}/guide/check`, fixable };
 }
 
 /** The `qala check --json` document. */
@@ -93,16 +84,33 @@ export type CheckJson = {
   fixed: { code: string; file: string; line: number; column: number; message: string }[];
 };
 
-export function checkJson(files: number, violations: Violation[], report: FixReport | null): CheckJson {
+/**
+ * `report` comes from fixApp: with `fixed` true (`--fix`) its fixes were written and go to `fixed`; otherwise
+ * (`qala check`) they were only found and are reported as fixable warnings. Unfixable pitfalls are always warnings.
+ */
+export function checkJson(files: number, violations: Violation[], report: FixReport, fixed: boolean): CheckJson {
   const diagnostics = violations.map((v) => diagnostic(v.code, "error", v));
-  if (report !== null) for (const u of report.unfixable) diagnostics.push(diagnostic(u.code, "warning", u));
+  if (!fixed) for (const f of report.fixes) diagnostics.push(diagnostic(f.code, "warning", f, true));
+  for (const u of report.unfixable) diagnostics.push(diagnostic(u.code, "warning", u));
   return {
     version: JSON_VERSION,
     ok: violations.length === 0,
     files,
     diagnostics,
-    fixed: (report?.fixes ?? []).map((f) => ({ code: f.code, file: f.file, line: f.line, column: f.column, message: f.message })),
+    fixed: fixed ? report.fixes.map((f) => ({ code: f.code, file: f.file, line: f.line, column: f.column, message: f.message })) : [],
   };
+}
+
+/** Human output for scriptc pitfalls left in the code (warnings: they never change the exit code). */
+export function printPitfalls(report: FixReport, fixed: boolean, color: { yellow(s: string): string; dim(s: string): string }): void {
+  const found = fixed ? report.unfixable : [...report.fixes, ...report.unfixable].sort((a, b) => `${a.file}:${String(a.line).padStart(6, "0")}`.localeCompare(`${b.file}:${String(b.line).padStart(6, "0")}`));
+  const fixable = new Set(fixed ? [] : report.fixes);
+  for (const f of found) console.log(color.yellow(`warning: ${f.file}:${f.line}  ${f.message} [${f.code}]${fixable.has(f) ? " (qala check --fix rewrites it)" : ""}`));
+  for (const code of [...new Set(found.map((f) => f.code))]) {
+    const info = CODES[code];
+    if (info !== undefined) console.log(color.dim(`  ${code} fix: ${info.fix} (${info.docs})`));
+  }
+  if (found.length > 0) console.log(color.dim(`${found.length} scriptc warning(s): they break qala build, not Bun (docs/guide/native.md)`));
 }
 
 /** The `qala routes --json` document. */

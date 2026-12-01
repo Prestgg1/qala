@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { checkArchitecture } from "./check";
 import { generate, writeOpenApi } from "./codegen";
-import { checkJson, errorJson, printViolations, routesJson } from "./diagnostics";
+import { checkJson, errorJson, printPitfalls, printViolations, routesJson } from "./diagnostics";
 import { doctorCommand } from "./doctor";
 import { fixApp } from "./fix";
 import type { SkippedModel } from "./models";
@@ -24,7 +24,7 @@ ${color.bold("Develop")}
   openapi [--out openapi.json] [--yaml]
                               generate, then write the app's OpenAPI 3.1 document
   routes [--json]             list every route (METHOD PATH controller.action)
-  check [--fix] [--json]      enforce the Clean Architecture dependency rule; --fix rewrites scriptc pitfalls first
+  check [--fix] [--json]      enforce the Clean Architecture dependency rule and warn about scriptc pitfalls; --fix rewrites them first
   migrate [--lock-timeout 5s] [--statement-timeout 5min]
                               apply pending database/migrations/*.sql (under an advisory lock)
   migrate:rollback [--steps N]  undo the last N (default 1) migrations with their -- migrate:down sections
@@ -158,18 +158,20 @@ export async function main(argv: string[]): Promise<number> {
     case "check": {
       const root = findRoot();
       const json = args.flags.get("json") === true;
-      const report = args.flags.get("fix") === true ? fixApp(root) : null;
+      const write = args.flags.get("fix") === true;
+      // Without --fix the pitfalls are only found (no file is written) and reported as warnings.
+      const report = fixApp(root, { write });
       if (json) {
         const { files, violations } = checkArchitecture(root);
-        const doc = checkJson(files, violations, report);
+        const doc = checkJson(files, violations, report, write);
         console.log(JSON.stringify(doc, null, 2));
         return doc.ok ? 0 : 1;
       }
-      if (report !== null) {
+      if (write) {
         for (const f of report.fixes) console.log(`${color.green("fixed")} ${f.file}:${f.line}  ${f.message}`);
-        for (const f of report.unfixable) console.log(color.yellow(`note: ${f.file}:${f.line}  ${f.message} [${f.code}]`));
         if (report.fixes.length > 0) console.log(color.dim(`${report.fixes.length} fix(es) in ${report.files.length} file(s)`));
       }
+      printPitfalls(report, write, color);
       const { files, violations } = checkArchitecture(root);
       printViolations(violations, color);
       if (violations.length > 0) {

@@ -64,6 +64,8 @@ jobs:
       - name: generate (.qala is not committed)
         working-directory: examples/tasks
         run: bun ../../packages/cli/src/bin.ts generate
+      - name: native rules (docs/guide/native.md probes)
+        run: bun scripts/native-probes.ts
       - name: e2e (native binary)
         working-directory: examples/tasks
         run: bun test test

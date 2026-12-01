@@ -31,6 +31,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Docs: "Using Qala with AI agents" (`docs/guide/ai.md`).
 
 ### Changed
+- `qala check` reports scriptc pitfalls (QALA2xx) as warnings without `--fix` as well (text and `--json`, where diagnostics gain a `fixable` field); warnings never change the exit code. docs/guide/native.md was re-verified rule by rule on scriptc 0.4.16 and 0.4.17 (`bun scripts/native-probes.ts`, run in CI): `export default`, dynamic `import()`, default parameters in object literals, untyped empty arrays, `keyof` and `unknown` stored values compile now, so QALA204 and QALA205 are retired and QALA206 only flags default imports of packages.
 - The server handles SIGTERM/SIGINT itself (see graceful shutdown); `serve(app, { handleSignals: false })` opts out. `startWorkers()` returns a `Workers` handle with `stop(timeout)` instead of installing its own signal handlers.
 - `Pool.close()` (and `Database.close()`) refuse new queries and close connections still in use when they are released.
 - `qala build` deletes the LLVM IR (`main.ll`, tens of MB) scriptc leaves next to the binary; `--keep-ir` keeps it.

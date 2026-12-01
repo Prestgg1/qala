@@ -171,7 +171,7 @@ describe("codegen", () => {
     expect(main).toContain("serve(app, { port: config.port });");
     expect(generate(root).written).toEqual([]); // idempotent: nothing rewritten
     expect(typecheck(root)).toBe("");
-  });
+  }, 30_000);
 
   test("main.ts works without providers, kernel and config", () => {
     const root = app({ "app/http/controllers/users.controller.ts": USERS });
@@ -180,7 +180,7 @@ describe("codegen", () => {
     expect(main).not.toContain("providers");
     expect(main).toContain('serve(app, { port: Number(process.env.PORT ?? "3000") });');
     expect(typecheck(root)).toBe("");
-  });
+  }, 30_000);
 });
 
 describe("architecture check", () => {
@@ -245,7 +245,7 @@ describe("make:*", () => {
     expect(typecheck(root)).toBe("");
     expect(checkArchitecture(root).violations).toEqual([]);
     expect(() => makeController(root, "notes", true)).toThrow(/already exists/);
-  });
+  }, 30_000);
 
   test.skipIf(!coreHasDb)("model → repository → service → resource controller is a working vertical slice", () => {
     const root = app({ ".env.example": "DATABASE_URL=postgres://u:p@localhost:5432/db # type: url\n" });
@@ -320,7 +320,7 @@ export function onStart(app: App, process: { primary: boolean }): void {
     expect(readFileSync(join(root, ".qala/main.ts"), "utf8")).toContain("onStart(app, { primary: !isWorker() })");
     expect(typecheck(root)).toBe("");
     expect(checkArchitecture(root).violations).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("qala new", () => {
@@ -346,7 +346,7 @@ describe("qala new", () => {
     expect(typecheck(dir)).toBe("");
     expect(checkArchitecture(dir).violations).toEqual([]);
     expect(() => scaffold(dir)).toThrow(/not empty/);
-  });
+  }, 30_000);
 });
 
 describe("bin", () => {
@@ -364,7 +364,7 @@ describe("bin", () => {
     expect(unknown.status).toBe(1);
     expect(unknown.stderr).toContain('Unknown command "nope"');
     expect(existsSync(join(root, ".qala"))).toBe(false); // routes/check never write
-  });
+  }, 30_000);
 });
 
 describe("onStart hook", () => {

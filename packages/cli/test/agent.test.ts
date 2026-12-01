@@ -65,20 +65,49 @@ describe("--json output", () => {
     expect(byCode.QALA101).toMatchObject({ severity: "error", file: "app/domain/x.ts", line: 1, column: 1, fix: CODES.QALA101!.fix, docs: CODES.QALA101!.docs });
     expect(byCode.QALA101!.message).toContain("domain must not import infrastructure");
     expect(byCode.QALA102).toMatchObject({ file: "app/application/z.ts", line: 1, column: 3 });
-    for (const d of doc.diagnostics) expect(Object.keys(d).sort()).toEqual(["code", "column", "docs", "file", "fix", "line", "message", "severity"]);
+    for (const d of doc.diagnostics) expect(Object.keys(d).sort()).toEqual(["code", "column", "docs", "file", "fix", "fixable", "line", "message", "severity"]);
   });
 
+  const PITFALLS = {
+    "app/domain/repo.ts": "export abstract class Repo {\n  abstract f(n: number): Promise<number>;\n  abstract g(o: { a: number }): Promise<number>;\n}\n",
+    "app/infrastructure/pg.ts": 'import { Repo } from "../domain/repo";\nexport class Pg extends Repo {\n  async f(n: number): Promise<number> { return n; }\n  async g({ a }: { a: number }): Promise<number> { return a; }\n}\n',
+  };
+
   test("check --fix --json lists fixes with codes and unfixable notes as warnings", () => {
-    const root = app({
-      "app/shared/slug.ts": "export default function slug(s: string): string { return s.toLowerCase(); }\n",
-      "app/shared/anon.ts": "export default (s: string) => s;\n",
-    });
+    const root = app(PITFALLS);
     const r = run(root, "check", "--fix", "--json");
     expect(r.status).toBe(0);
     const doc = JSON.parse(r.stdout) as CheckJson;
     expect(doc.ok).toBe(true);
-    expect(doc.fixed).toEqual([{ code: "QALA205", file: "app/shared/slug.ts", line: 1, column: 1, message: "export default slug -> export slug" }]);
-    expect(doc.diagnostics).toEqual([expect.objectContaining({ code: "QALA205", severity: "warning", file: "app/shared/anon.ts", line: 1 })]);
+    expect(doc.fixed).toEqual([expect.objectContaining({ code: "QALA201", file: "app/infrastructure/pg.ts", line: 3, column: 3 })]);
+    expect(doc.diagnostics).toEqual([expect.objectContaining({ code: "QALA201", severity: "warning", file: "app/infrastructure/pg.ts", line: 6, fixable: false })]);
+    expect(readFileSync(join(root, "app/infrastructure/pg.ts"), "utf8")).toContain("return this.fAsync(n);");
+  });
+
+  test("check --json without --fix reports scriptc pitfalls as warnings, writes nothing, exit 0", () => {
+    const root = app(PITFALLS);
+    const before = readFileSync(join(root, "app/infrastructure/pg.ts"), "utf8");
+    const r = run(root, "check", "--json");
+    expect(r.status).toBe(0);
+    const doc = JSON.parse(r.stdout) as CheckJson;
+    expect(doc.ok).toBe(true);
+    expect(doc.fixed).toEqual([]);
+    expect(doc.diagnostics).toEqual([
+      expect.objectContaining({ code: "QALA201", severity: "warning", file: "app/infrastructure/pg.ts", line: 3, fixable: true, fix: CODES.QALA201!.fix }),
+      expect.objectContaining({ code: "QALA201", severity: "warning", file: "app/infrastructure/pg.ts", line: 4, fixable: false }),
+    ]);
+    expect(readFileSync(join(root, "app/infrastructure/pg.ts"), "utf8")).toBe(before);
+  });
+
+  test("text check without --fix prints scriptc warnings and keeps exit 0", () => {
+    const root = app(PITFALLS);
+    const r = run(root, "check");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("warning: app/infrastructure/pg.ts:3  Pg.f: async override of an abstract method");
+    expect(r.stdout).toContain("[QALA201] (qala check --fix rewrites it)");
+    expect(r.stdout).toContain("warning: app/infrastructure/pg.ts:4");
+    expect(r.stdout).toContain("QALA201 fix:");
+    expect(r.stdout).toContain("follow the dependency rule");
   });
 
   test("text check output carries the code and a fix hint", () => {

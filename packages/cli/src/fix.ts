@@ -6,6 +6,8 @@ import { LAYOUT, rel, walk } from "./util";
 /**
  * `qala check --fix`: finds the scriptc pitfalls from docs/guide/native.md in app code and rewrites them with
  * minimal text edits (TypeScript compiler API, so formatting and comments around the edit stay as they are).
+ * Only pitfalls that still break a build are listed; scripts/native-probes.ts re-verifies them on each scriptc bump
+ * (QALA204 untyped empty arrays and QALA205 default exports were retired: they compile since scriptc 0.4.16).
  */
 /** `code` is a stable diagnostic code (QALA2xx, see docs/guide/check.md); `column` is 1-based. */
 export type Fix = { code: string; file: string; line: number; column: number; message: string };
@@ -40,11 +42,9 @@ class Pass {
   run(): void {
     for (const sf of this.program.getSourceFiles()) {
       if (!this.targets.has(resolve(sf.fileName))) continue;
-      this.defaultExport(sf);
       const visit = (node: ts.Node): void => {
         if (ts.isClassDeclaration(node)) this.asyncOverrides(sf, node);
         else if (ts.isCallExpression(node)) this.diCall(sf, node);
-        else if (ts.isArrayLiteralExpression(node)) this.emptyArray(sf, node);
         else if (ts.isImportDeclaration(node)) this.defaultImport(sf, node);
         else if (ts.isExportDeclaration(node)) this.exportStar(sf, node);
         ts.forEachChild(node, visit);
@@ -136,52 +136,8 @@ class Pass {
     this.fix(sf, fn, "QALA203", `${callee}(${token.text}, ...): factory returns a union; annotated the return type as ${token.text}`, [edit]);
   }
 
-  // ─── 4. empty array literals in typed object slots ──────────────────────────
-
-  private emptyArray(sf: ts.SourceFile, node: ts.ArrayLiteralExpression): void {
-    if (node.elements.length > 0 || !ts.isPropertyAssignment(node.parent) || !ts.isObjectLiteralExpression(node.parent.parent)) return;
-    const contextual = this.checker.getContextualType(node);
-    if (contextual === undefined) return;
-    const candidates = contextual.isUnion() ? contextual.types : [contextual];
-    const arrayType = candidates.find((t) => this.checker.isArrayType(t));
-    if (arrayType === undefined) return;
-    const text = this.checker.typeToString(arrayType, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope);
-    if (/\b(never|any)\b/.test(text)) return;
-    this.fix(sf, node, "QALA204", `empty array literal for "${node.parent.name.getText(sf)}": added "as ${text}"`, [{ start: node.end, end: node.end, text: ` as ${text}` }]);
-  }
-
-  // ─── 5. default exports / imports ───────────────────────────────────────────
-
-  private readonly defaults = new Map<string, string | null>();
-
-  /** Rewrites `export default class Foo` / `function foo` / `export default foo;` and records the exported name. */
-  private defaultExport(sf: ts.SourceFile): string | null {
-    const known = this.defaults.get(sf.fileName);
-    if (known !== undefined) return known;
-    let name: string | null = null;
-    for (const st of sf.statements) {
-      const mods = ts.canHaveModifiers(st) ? (ts.getModifiers(st) ?? []) : [];
-      const def = mods.find((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
-      if ((ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) && def !== undefined) {
-        if (st.name === undefined) {
-          this.skip(sf, st, "QALA205", "anonymous default export: give it a name and export it by name");
-          name = null;
-          continue;
-        }
-        name = st.name.text;
-        const next = def.end;
-        const after = sf.text.slice(next).match(/^\s+/)?.[0].length ?? 0;
-        this.fix(sf, st, "QALA205", `export default ${name} -> export ${name}`, [{ start: def.getStart(sf), end: next + after, text: "" }]);
-      } else if (ts.isExportAssignment(st) && !st.isExportEquals) {
-        if (ts.isIdentifier(st.expression)) {
-          name = st.expression.text;
-          this.fix(sf, st, "QALA205", `export default ${name} -> export { ${name} }`, [{ start: st.getStart(sf), end: st.end, text: `export { ${name} };` }]);
-        } else this.skip(sf, st, "QALA205", "default export of an expression: name it (const x = ...; export { x })");
-      }
-    }
-    this.defaults.set(sf.fileName, name);
-    return name;
-  }
+  // ─── 4. default imports of packages ─────────────────────────────────────────
+  // Default imports of project files compile (verified on scriptc 0.4.16 and 0.4.17); of packages they do not (SC1012).
 
   private defaultImport(sf: ts.SourceFile, decl: ts.ImportDeclaration): void {
     const clause = decl.importClause;
@@ -197,17 +153,7 @@ class Pass {
     const typeKw = clause.isTypeOnly ? "type " : "";
     const moduleSymbol = this.checker.getSymbolAtLocation(decl.moduleSpecifier);
     const target = moduleSymbol?.declarations?.find(ts.isSourceFile);
-    const inProject = target !== undefined && this.targets.has(resolve(target.fileName));
-    if (inProject) {
-      const name = this.defaultExport(target);
-      if (name === null) {
-        this.skip(sf, decl, "QALA206", `import ${local} from "${spec}": the module has no nameable default export`);
-        return;
-      }
-      const item = name === local ? name : `${name} as ${local}`;
-      this.fix(sf, decl, "QALA206", `import ${local} from "${spec}" -> import { ${item} }`, [{ start: clause.getStart(sf), end: clause.end, text: `${typeKw}{ ${[item, ...others].join(", ")} }` }]);
-      return;
-    }
+    if (target !== undefined && this.targets.has(resolve(target.fileName))) return;
     if (spec.startsWith(".")) return;
     // A package: `import http from "node:http"` -> the members the file uses, imported by name.
     const localSymbol = this.checker.getSymbolAtLocation(clause.name);
@@ -238,7 +184,7 @@ class Pass {
     this.fix(sf, decl, "QALA206", `import ${local} from "${spec}" -> import { ${names.join(", ")} }`, edits);
   }
 
-  // ─── 6. export * from "package" ─────────────────────────────────────────────
+  // ─── 5. export * from "package" ─────────────────────────────────────────────
 
   private exportStar(sf: ts.SourceFile, decl: ts.ExportDeclaration): void {
     if (decl.exportClause !== undefined || decl.moduleSpecifier === undefined || !ts.isStringLiteral(decl.moduleSpecifier)) return;
@@ -287,7 +233,8 @@ export function fixApp(root: string, options: { write: boolean } = { write: true
   for (let round = 0; round < 6; round++) {
     const pass = new Pass(root);
     pass.run();
-    for (const u of pass.unfixable) unfixable.set(`${u.file}:${u.line}:${u.message}`, u);
+    // Keyed without the line: a fix earlier in the file moves it, and the last round has the current position.
+    for (const u of pass.unfixable) unfixable.set(`${u.file}:${u.column}:${u.message}`, u);
     if (pass.fixes.length === 0) break;
     fixes.push(...pass.fixes);
     if (!options.write) break;

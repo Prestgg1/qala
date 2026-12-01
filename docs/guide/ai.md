@@ -13,7 +13,7 @@ Qala is built to be easy for coding agents (Claude Code, Codex, Cursor, Copilot,
 - the layout and what each layer may import,
 - the conventions: `resource()` for CRUD, controllers and `action`/`get`/`post`…, constructor injection, `app/kernel.ts` hooks, domain errors,
 - the commands: `qala generate`, `check --fix`, `routes --json`, `make:*`, `migrate:make`, `build`, `bun test`,
-- the [native rules](./native) that break `qala build` but not Bun (named imports, no `export default`, non-async overrides, unions, default parameters in classes),
+- the [native rules](./native) that break `qala build` but not Bun (named imports of packages, non-async overrides, typed DI tokens, unions, honest types),
 - "before you finish": `qala check --fix`, `bun test`, `qala build`.
 
 Edit it freely: it is your project's file. For an existing app, copy the one from a fresh `qala new`.
@@ -46,14 +46,16 @@ The docs are published in LLM-friendly form:
       "column": 1,
       "message": "domain must not import infrastructure (app/infrastructure/pg.ts): the domain is the core: …",
       "fix": "Depend on an abstract class in app/domain instead and let infrastructure extend it …",
-      "docs": "https://prestgg1.github.io/qala/guide/project-layout"
+      "docs": "https://prestgg1.github.io/qala/guide/project-layout",
+      "fixable": false
     }
   ],
   "fixed": []
 }
 ```
 
-- `ok` is false when there is any `error` diagnostic. `warning`s (scriptc pitfalls `--fix` could not rewrite) do not fail the check.
+- `ok` is false when there is any `error` diagnostic. `warning`s (scriptc pitfalls, QALA2xx) do not fail the check.
+- `fixable` is true for a warning `qala check --fix` would rewrite (without `--fix`, every pitfall found is listed; with it, only those left for a hand edit).
 - `line` and `column` are 1-based. `file` is relative to the app root.
 - With `--fix`, `fixed` lists each rewrite: `{ code, file, line, column, message }`.
 - Codes are listed in [qala check](./check#diagnostic-codes).

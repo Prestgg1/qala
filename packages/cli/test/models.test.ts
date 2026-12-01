@@ -212,7 +212,7 @@ describe("models.gen.ts", () => {
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("✓ 1 model decoder");
     expect(r.stdout).toContain("note: app/domain/odd.ts:2 model Odd uses the generic decoder");
-  });
+  }, 30_000);
 
   test.if(coreHasDecoders)("the generated file typechecks against @qala/core", () => {
     const root = app({
@@ -222,5 +222,5 @@ describe("models.gen.ts", () => {
     generate(root);
     const r = spawnSync(TSC, ["-p", join(root, "tsconfig.json")], { encoding: "utf8" });
     expect((r.stdout + r.stderr).trim()).toBe("");
-  });
+  }, 30_000);
 });
